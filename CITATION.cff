@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using the metadata in this file."
+title: "khipu-hologram"
+abstract: "Bootstrap-mirror v1 of HF Space SZLHOLDINGS/khipu-hologram. No original GitHub source repo identified; the HF Space is the source of truth. Skeleton documentation mirror only; no run or deploy capability claimed."
+type: software
+authors:
+  - name: "SZL Holdings"
+repository-code: "https://github.com/szl-holdings/khipu-hologram"
+license: Apache-2.0
