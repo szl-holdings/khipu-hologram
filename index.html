@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>KHIPU — Receipt Chain Hologram (prototype v0.1)</title>
+<style>
+  :root { font-family: Inter, system-ui, sans-serif; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0a0f1e; color: #f5f7fa; overflow: hidden; }
+  #stage { position: fixed; inset: 0; cursor: grab; }
+  #stage.dragging { cursor: grabbing; }
+  header { position: fixed; top: 0; left: 0; right: 0; padding: 18px 28px; pointer-events: none;
+    background: linear-gradient(180deg, rgba(10,15,30,.92), rgba(10,15,30,0)); }
+  header h1 { margin: 0; font-size: 19px; letter-spacing: 3px; color: #d7b96b; font-weight: 600; }
+  header h1 .lam { color: #e4cf99; }
+  header p { margin: 4px 0 0; font-size: 12px; color: #9aa3b2; }
+  header .conj { color: #825a18; }
+  aside { position: fixed; top: 84px; right: 0; width: 380px; max-width: 90vw; height: calc(100vh - 84px);
+    background: rgba(27,34,44,.95); border-left: 1px solid rgba(215,185,107,.25); padding: 20px;
+    transform: translateX(105%); transition: transform .25s ease; overflow-y: auto; }
+  aside.open { transform: translateX(0); }
+  aside h2 { margin: 0 0 6px; font-size: 14px; color: #d7b96b; letter-spacing: 1px; }
+  aside pre { background: #0a0f1e; border: 1px solid rgba(215,185,107,.2); padding: 12px;
+    font-size: 11px; line-height: 1.5; overflow-x: auto; color: #f5f7fa; border-radius: 4px; }
+  .digest { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; word-break: break-all; }
+  .row { display: flex; justify-content: space-between; gap: 8px; margin: 8px 0; font-size: 11px; color: #9aa3b2; }
+  .row b { color: #f5f7fa; font-weight: 500; }
+  .verdict { margin-top: 10px; padding: 10px 12px; border-radius: 4px; font-size: 11px; line-height: 1.5; }
+  .verdict.ok { background: rgba(42,97,62,.25); border: 1px solid #2a6142; color: #b5e6c4; }
+  .verdict.diff { background: rgba(97,75,42,.18); border: 1px solid #825a18; color: #e4cf99; }
+  .verdict .lam { color: #d7b96b; }
+  footer { position: fixed; bottom: 0; left: 0; right: 0; padding: 10px 28px; font-size: 11px;
+    color: #5d6773; background: linear-gradient(0deg, rgba(10,15,30,.92), rgba(10,15,30,0)); pointer-events: none; }
+  footer .lam { color: #d7b96b; }
+  #hint { position: fixed; left: 28px; top: 50%; transform: translateY(-50%); font-size: 11px; color: #5d6773;
+    writing-mode: vertical-rl; text-orientation: mixed; pointer-events: none; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="lam">&#923;</span> KHIPU <span class="conj">&#955; Conjecture 1 (open)</span></h1>
+  <p>Receipt-chain hologram &mdash; frontier-54-runs / mesh &middot; drag to rotate &middot; scroll to zoom &middot; click a cord</p>
+  <p id="khipu-hold">This page visualizes a receipt-chain data structure. The Khipu model is HOLD (abstention 2/6) and is not being promoted.</p>
+  <p id="feed-status" class="feed-status">receipt feed: UNKNOWN &middot; cords below = bounded sample embedded in this page</p>
+</header>
+<div id="hint">SZL &middot; a11oy estate &middot; khipu = the literal data structure &middot; knots are receipts</div>
+<aside id="panel"><div id="panelBody"></div></aside>
+<canvas id="stage"></canvas>
+<script>
+window.SZL_SPACE_ID = "SZLHOLDINGS/khipu-hologram";
+/* Host: none chosen (HOST_OPTIONS.md). This same-origin path is option (c) as a local default only. */
+window.SZL_RECEIPT_FEED_URL = "receipt-feed.public.json";
+window.SZL_SPACE_NODE_MAP_URL = "space_node_map.json";
+</script>
+<script src="szl_receipt_feed_client.js"></script>
+<footer>
+  <span class="lam">&#955;</span> Conjecture 1 (open) &middot; watermark doctrine &sect;6c &middot; data: SZLHOLDINGS/frontier-54-runs (public) &middot; ORCID 0009-0001-0110-4173 &middot; Apache-2.0 / CC BY 4.0
+</footer>
+<script>
+"use strict";
+/* REAL receipts from SZLHOLDINGS/frontier-54-runs . mesh/ (exact fetched bytes) */
+const RECEIPTS = [
+["salad-f87e2e484d95.json", `{
+  "kind": "szl.salad-worker/v1",
+  "detail": "worker started — base=Qwen2.5-Coder-3B-Instruct dataset=SZLHOLDINGS/a11oy-code-sft-v1",
+  "ts": "2026-11-13T03:10:41.407255+00:00",
+  "resume_from": "checkpoint-200",
+  "gpu": "NVIDIA RTX A6000",
+  "node": "unknown",
+  "receipt_sha256": "f87e2e484d9582eb0f1d0e1c3d88e1594176caf0e56abe22c4893281d54d527d"
+}`],
+["salad-0027da4efa43.json", `{
+  "kind": "szl.salad-worker/v1",
+  "detail": "checkpoint checkpoint-200 pushed to durable storage",
+  "ts": "2026-11-11T15:56:26.828863+00:00",
+  "receipt_sha256": "0027da4efa4353c8d6175798f2dc140fe54be0f81d08523bfc70407ad4011e80"
+}`],
+["salad-ff4176228941.json", `{
+  "kind": "szl.salad-worker/v1",
+  "detail": "checkpoint checkpoint-150 pushed to durable storage",
+  "ts": "2026-11-14T19:49:40.098019+00:00",
+  "receipt_sha256": "ff4176228941ddab7463f355e2771655a5dff3061360cdd2fcaea3056553c14a"
+}`],
+["salad-f6a5f9c96459.json", `{
+  "kind": "szl.salad-worker/v1",
+  "detail": "worker started — base=Qwen/Qwen2.5-0.5B-Instruct dataset=SZLHOLDINGS/szl-frontier-sft-mix-v3",
+  "ts": "2026-11-14T20:19:37.458697+00:00",
+  "resume_from": "GENESIS",
+  "gpu": "NVIDIA GeForce RTX 4090",
+  "node": "2139ba87-c9e7-43ce-b70b-86bf1ddd182e",
+  "worker_version": "v2-20261114",
+  "receipt_sha256": "f6a5f9c96459c97f9d6762efdcdd82b6fb4ee7037d4aa466e07f9c3e66fb0780"
+}`],
+["salad-f6fee44a61a0.json", `{
+  "kind": "szl.salad-worker/v1",
+  "detail": "worker started — base=Qwen/Qwen3.5-0.8B dataset=SZLHOLDINGS/anatomy-brain-datasets-corpus-v1",
+  "ts": "2026-11-14T20:17:55.917083+00:00",
+  "resume_from": "/root/ckpt/checkpoint-204",
+  "gpu": "NVIDIA GeForce RTX 4090",
+  "node": "9ca0cfa2-a360-4b3f-930c-b253a9a3ff7c",
+  "worker_version": "v2-20261114",
+  "receipt_sha256": "f6fee44a61a01dc5d7ee2bfbc706e39af4fc5493601915186da60f3bae89b26d"
+}`],
+["salad-fb3accf5d1b8.json", `{
+  "kind": "szl.salad-worker/v1",
+  "detail": "worker started — base=Qwen/Qwen2.5-0.5B-Instruct dataset=SZLHOLDINGS/governed-sft-mix-v2",
+  "ts": "2026-11-14T20:06:24.108153+00:00",
+  "resume_from": "GENESIS",
+  "gpu": "NVIDIA GeForce RTX 4090",
+  "node": "13ddff6a-9a9c-459d-b8fd-6623e1c32398",
+  "worker_version": "v2-20261114",
+  "receipt_sha256": "fb3accf5d1b88d78f49466ae2befa288608b62f2a794ed153e5545897b2389c7"
+}`],
+["salad-00a4b23d3a6f.json", `{
+  "kind": "szl.salad-worker/v1",
+  "detail": "worker started — base=Qwen/Qwen2.5-0.5B-Instruct dataset=SZLHOLDINGS/a11oy-verifiable-corpus",
+  "ts": "2026-11-14T20:00:33.827804+00:00",
+  "resume_from": "GENESIS",
+  "gpu": "NVIDIA GeForce RTX 5090",
+  "node": "dafeb40f-08f8-4417-b02e-c2e0514cccef",
+  "receipt_sha256": "00a4b23d3a6fbac96e5d6c915ac0e4a7fb4bf54cb2f487174fefec42c7f3b84f"
+}`],
+["salad-003095b7c5b2.json", `{
+  "kind": "szl.salad-worker/v1",
+  "detail": "worker started — base=Qwen/Qwen3.5-0.8B dataset=SZLHOLDINGS/governed-sft-mix-v2",
+  "ts": "2026-11-14T23:01:46.573498+00:00",
+  "resume_from": "/root/ckpt/checkpoint-212",
+  "gpu": "NVIDIA GeForce RTX 3090",
+  "node": "0203c4d3-aee7-48cc-bc3a-aa3096de0bed",
+  "worker_version": "v2-20261114",
+  "receipt_sha256": "003095b7c5b24401207a46fc221f19de8d6236d1a07d25095ed7c00b3fadacf5"
+}`],
+["salad-009e70eb17e1.json", `{
+  "kind": "szl.salad-worker/v1",
+  "detail": "training complete in 4.9s",
+  "ts": "2026-11-15T00:23:19.564977+00:00",
+  "steps": 200,
+  "adapter": "SZLHOLDINGS/salad-khipu-r2-r1",
+  "joules_note": "energy metering via the estate's NVML sampler where available",
+  "receipt_sha256": "009e70eb17e16f8008308302546524affceed5bc7e200e76e45340653970e1e0"
+}`],
+["salad-003a88092fa5.json", `{
+  "kind": "szl.salad-worker/v1",
+  "detail": "worker started — base=Qwen/Qwen3.5-0.8B dataset=SZLHOLDINGS/governed-sft-mix-v2",
+  "ts": "2026-11-15T01:26:47.780651+00:00",
+  "resume_from": "/root/ckpt/checkpoint-218",
+  "gpu": "NVIDIA GeForce RTX 3090",
+  "node": "7debf147-4ab0-4d5f-a474-90f4dbd487b9",
+  "worker_version": "v2-20261114",
+  "receipt_sha256": "003a88092fa5dd91a43f12b8d5e9725a1ecb17d09d63ab14be55888bb45e7078"
+}`],
+["salad-0021b78692cb.json", `{
+  "kind": "szl.salad-worker/v1",
+  "detail": "worker started — base=Qwen/Qwen2.5-0.5B-Instruct dataset=SZLHOLDINGS/governed-sft-mix-v2",
+  "ts": "2026-11-15T00:19:46.671308+00:00",
+  "resume_from": "/root/ckpt/checkpoint-218",
+  "gpu": "NVIDIA GeForce RTX 3090",
+  "node": "2239524e-457c-42af-9044-627c18022bbd",
+  "worker_version": "v2-20261114",
+  "receipt_sha256": "0021b78692cbabac2874b2e451a7e8ba456c85e364fd853a0ebcd21e843e4bbd"
+}`]
+].map(([name, raw]) => {
+  const j = JSON.parse(raw);
+  return { name, raw, json: j, ts: j.ts, sha: j.receipt_sha256 };
+}).sort((a, b) => (a.ts < b.ts ? -1 : 1));
+
+/* khipu geometry: digest digits encoded as quipu-style positional knots */
+function digestDigits(sha) {
+  const d = [];
+  for (let i = 0; i < 16; i += 2) d.push(parseInt(sha.substr(i, 2), 16) % 100);
+  return d;
+}
+function buildKhipu() {
+  const cords = [];
+  const N = RECEIPTS.length;
+  for (let i = 0; i < N; i++) {
+    const r = RECEIPTS[i];
+    const x = (i - (N - 1) / 2) * 1.15;
+    const digits = digestDigits(r.sha);
+    const len = 2.6 + (digits[0] % 7) * 0.09;
+    const sway = ((digits[1] % 5) - 2) * 0.12;
+    const knots = digits.slice(0, 8).map((v, k) => ({
+      t: 0.18 + (k / 8) * 0.78, v, big: v >= 50, long: v % 7 === 0
+    }));
+    cords.push({ x, len, sway, knots, r });
+  }
+  return cords;
+}
+const KHIPU = buildKhipu();
+
+/* minimal 3D projection engine */
+const cv = document.getElementById("stage"), ctx = cv.getContext("2d");
+let W, H, cam = { yaw: 0.55, pitch: -0.18, dist: 11, cy: 0.4 };
+function resize() { W = cv.width = innerWidth * devicePixelRatio; H = cv.height = innerHeight * devicePixelRatio;
+  cv.style.width = innerWidth + "px"; cv.style.height = innerHeight + "px"; }
+addEventListener("resize", resize); resize();
+function proj(p) {
+  const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw), cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+  let x = p[0] * cy - p[2] * sy, z = p[0] * sy + p[2] * cy;
+  let y = p[1] * cp - z * sp; z = p[1] * sp + z * cp;
+  z += cam.dist;
+  const f = Math.min(W, H) * 0.92 / z;
+  return [W / 2 + x * f, H / 2 - (y - cam.cy) * f, z];
+}
+function cordPoint(c, t) {
+  const x = c.x + c.sway * Math.sin(t * Math.PI);
+  const y = -c.len * t;
+  const z = 0.28 * Math.sin(t * Math.PI * 1.6 + c.x);
+  return [x, y, z];
+}
+let hover = -1, t0 = performance.now();
+function draw(now) {
+  const time = (now - t0) / 1000;
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = "rgba(215,185,107,.35)";
+  for (let i = 0; i < 90; i++) {
+    const sx = (i * 2654435761 % W + W) % W, sy = (i * 40503 % H + H) % H;
+    ctx.globalAlpha = 0.06 + 0.1 * Math.abs(Math.sin(time * 0.7 + i));
+    ctx.fillRect(sx, sy, 2, 2);
+  }
+  ctx.globalAlpha = 1;
+  const N = KHIPU.length;
+  const sp0 = proj([(0 - (N - 1) / 2 * 1.15) - 0.8, 0, 0]), sp1 = proj([((N - 1) / 2) * 1.15 + 0.8, 0, 0]);
+  ctx.strokeStyle = "#e4cf99"; ctx.lineWidth = 5 * devicePixelRatio;
+  ctx.shadowColor = "#d7b96b"; ctx.shadowBlur = 12;
+  ctx.beginPath(); ctx.moveTo(sp0[0], sp0[1]); ctx.lineTo(sp1[0], sp1[1]); ctx.stroke();
+  ctx.shadowBlur = 0;
+  const order = KHIPU.map((c, i) => ({ i, z: proj([c.x, -c.len * 0.5, 0])[2] })).sort((a, b) => b.z - a.z);
+  for (const { i } of order) {
+    const c = KHIPU[i], hot = i === hover;
+    ctx.strokeStyle = hot ? "#f5e9c9" : "#d7b96b";
+    ctx.lineWidth = (hot ? 3.4 : 2.2) * devicePixelRatio;
+    ctx.shadowColor = "#d7b96b"; ctx.shadowBlur = hot ? 16 : 7;
+    ctx.beginPath();
+    for (let s = 0; s <= 24; s++) {
+      const t = s / 24, p = proj(cordPoint(c, t));
+      if (s === 0) ctx.moveTo(p[0], p[1]); else ctx.lineTo(p[0], p[1]);
+    }
+    ctx.stroke(); ctx.shadowBlur = 0;
+    for (const k of c.knots) {
+      const t = Math.min(0.96, k.t);
+      const base = cordPoint(c, t);
+      const jx = 0.05 * Math.sin(time * 2.2 + k.v);
+      const p = proj([base[0] + jx, base[1], base[2]]);
+      const rr = (k.big ? 7.5 : 4.5) * devicePixelRatio * (k.long ? 1.35 : 1);
+      const grad = ctx.createRadialGradient(p[0] - rr / 3, p[1] - rr / 3, 1, p[0], p[1], rr);
+      grad.addColorStop(0, "#f5e9c9"); grad.addColorStop(1, k.big ? "#825a18" : "#d7b96b");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      if (k.long) ctx.ellipse(p[0], p[1], rr * 1.5, rr * 0.8, 0, 0, 7); else ctx.arc(p[0], p[1], rr, 0, 7);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(10,15,30,.6)"; ctx.lineWidth = 1; ctx.stroke();
+    }
+    const tip = proj(cordPoint(c, 1));
+    ctx.fillStyle = "#e4cf99"; ctx.beginPath(); ctx.arc(tip[0], tip[1], 3 * devicePixelRatio, 0, 7); ctx.fill();
+    const mid = proj(cordPoint(c, 0.5));
+    c._hit = { x: mid[0], y: mid[1] };
+  }
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+
+/* interaction */
+let drag = null;
+cv.addEventListener("mousedown", e => { drag = { x: e.clientX, y: e.clientY }; cv.classList.add("dragging"); });
+addEventListener("mouseup", () => { drag = null; cv.classList.remove("dragging"); });
+addEventListener("mousemove", e => {
+  if (drag) { cam.yaw += (e.clientX - drag.x) * 0.005; cam.pitch -= (e.clientY - drag.y) * 0.005;
+    cam.pitch = Math.max(-1.2, Math.min(0.6, cam.pitch)); drag = { x: e.clientX, y: e.clientY }; }
+  else {
+    hover = -1;
+    for (let i = 0; i < KHIPU.length; i++) {
+      const h = KHIPU[i]._hit; if (!h) continue;
+      const dx = e.clientX * devicePixelRatio - h.x, dy = e.clientY * devicePixelRatio - h.y;
+      if (dx * dx + dy * dy < 90 * 90 * devicePixelRatio) { hover = i; break; }
+    }
+  }
+});
+cv.addEventListener("wheel", e => { e.preventDefault();
+  cam.dist = Math.max(5, Math.min(24, cam.dist + e.deltaY * 0.01)); }, { passive: false });
+cv.addEventListener("click", e => {
+  if (hover >= 0) showPanel(hover);
+  else document.getElementById("panel").classList.remove("open");
+});
+/* receipt panel with honest local re-hash */
+async function showPanel(i) {
+  const r = RECEIPTS[i];
+  const panel = document.getElementById("panelBody");
+  panel.innerHTML = "<h2>" + r.name + "</h2>" +
+    "<div class='row'><span>embedded copy vs public source</span><b id='copy-status'>UNKNOWN (feed not loaded yet)</b></div>" +
+    "<div class='row'><span>observed at</span><b>" + r.ts + "</b></div>" +
+    "<div class='row'><span>declared receipt_sha256</span></div>" +
+    "<div class='digest' style='color:#d7b96b'>" + r.sha + "</div>" +
+    "<div class='row' style='margin-top:12px'><span>local sha256 of displayed bytes&#8230;</span></div>" +
+    "<div class='digest' id='recomputed'>&#8230;</div>" +
+    "<pre>" + r.raw.replace(/&/g, "&amp;").replace(/</g, "&lt;") + "</pre>" +
+    "<div class='verdict' id='verdict'>&#955; checking the local hash of the displayed bytes&#8230;</div>";
+  document.getElementById("panel").classList.add("open");
+  window.__SZL_OPEN_CORD = r.name;
+  labelOpenCord();
+  try {
+    const buf = new TextEncoder().encode(r.raw + "\n");
+    const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", buf)),
+      b => b.toString(16).padStart(2, "0")).join("");
+    document.getElementById("recomputed").textContent = digest;
+    const v = document.getElementById("verdict");
+    if (digest === r.sha) {
+      v.className = "verdict ok";
+      v.innerHTML = "Local hash of the embedded bytes matches the declared digest. This is not a source-byte check. <span class='lam'>&#955;</span> Conjecture 1 (open).";
+    } else {
+      v.className = "verdict diff";
+      v.innerHTML = "Digest differs: the worker computes receipt_sha256 over its canonical in-memory form, not the Hub file bytes. Declared digest remains the source of truth (fail-closed, no fabricated match). <span class='lam'>&#955;</span> Conjecture 1 (open).";
+    }
+  } catch (err) {
+    const v = document.getElementById("verdict");
+    v.className = "verdict diff";
+    v.textContent = "Local hashing unavailable in this context: " + err.message;
+  }
+}
+
+
+function labelOpenCord() {
+  var el = document.getElementById("copy-status");
+  if (!el) return;
+  var name = window.__SZL_OPEN_CORD;
+  if (!name) return;
+  var feed = window.__SZL_FEED;
+  if (!window.SZLReceiptFeed || !feed) {
+    el.textContent = "UNKNOWN (feed not loaded yet)";
+    return;
+  }
+  var c = SZLReceiptFeed.embeddedCopy(feed, name);
+  if (c.display === "OK") {
+    el.textContent = "OK (byte-equal to source)";
+  } else if (c.canonical_equal === true) {
+    el.textContent = "UNKNOWN (EMBEDDED_COPY_MISMATCH; differs only by em-dash escape)";
+  } else if (c.status === "MISMATCH") {
+    el.textContent = "UNKNOWN (EMBEDDED_COPY_MISMATCH; content differs)";
+  } else {
+    el.textContent = "UNKNOWN" + (c.reason ? " (" + c.reason + ")" : "");
+  }
+  el.setAttribute("data-reason", c.reason || "");
+}
+
+/* draft (Inti, rebased to v1.1): label the 11 embedded cords from the feed (3 byte-equal, 8 MISMATCH).
+ * Public mesh salad-worker count is sourced from the pinned tree listing. Fail closed -> UNKNOWN. */
+(function () {
+  var el = document.getElementById("feed-status");
+  if (!el || !window.SZLReceiptFeed) { if (el) el.textContent = "receipt feed: UNKNOWN · cords = bounded sample embedded in this page"; return; }
+  var sid = SZLReceiptFeed.spaceId();
+  SZLReceiptFeed.loadAll().then(function (pair) {
+    window.__SZL_FEED = pair.feed;
+    labelOpenCord();
+    var f = function (node, name) { return SZLReceiptFeed.figureForSpace(pair.feed, pair.map, sid, node, name); };
+    var live = f("receipt_counts", "mesh_salad_worker_receipts_12hex");
+    var n = f("khipu_embedded_receipts", "embedded_receipts");
+    var ok = f("khipu_embedded_receipts", "embedded_byte_equal_to_source");
+    var bad = f("khipu_embedded_receipts", "embedded_byte_mismatch");
+    var labels = [];
+    if (pair.feed && window.SZLReceiptFeed && RECEIPTS) {
+      for (var i = 0; i < RECEIPTS.length; i++) {
+        var c = SZLReceiptFeed.embeddedCopy(pair.feed, RECEIPTS[i].name);
+        var tag;
+        if (c.display === "OK") tag = "OK";
+        else if (c.canonical_equal === true) tag = "UNKNOWN (em-dash escape)";
+        else if (c.status === "MISMATCH") tag = "UNKNOWN (content differs)";
+        else tag = "UNKNOWN";
+        labels.push(RECEIPTS[i].name.replace(/\.json$/, "") + " " + tag);
+      }
+    }
+    el.textContent = "public mesh salad-worker receipts: " + live.display +
+      " (pinned tree listing, REPORTED) · embedded cords: " + n.display + " (bounded sample of that listing) · byte-equal to source: " + ok.display +
+      " · byte-mismatch: " + bad.display +
+      (labels.length ? " · " + labels.join(" · ") : "") +
+      (pair.feed ? " · feed generated " + pair.feed.generated_at : " · feed unavailable");
+    el.setAttribute("data-evidence", live.evidence);
+    if (live.reason) el.setAttribute("data-reason", live.reason);
+  });
+})();
+</script>
+</body>
+</html>

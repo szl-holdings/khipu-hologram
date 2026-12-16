@@ -53,7 +53,8 @@ The excerpt does not state a clinical or input-data policy. Non-clinical status,
 
 A receipt-bearing dataset of the [SZL Holdings](https://huggingface.co/SZLHOLDINGS) estate: every artifact family carries its dated audit and source links.
 
-- **Repo:** [SZLHOLDINGS/khipu-hologram](https://huggingface.co/SZLHOLDINGS/khipu-hologram)
+- **Space:** [SZLHOLDINGS/khipu-hologram](https://huggingface.co/spaces/SZLHOLDINGS/khipu-hologram)
+- **Source (GitHub, source of truth):** [szl-holdings/khipu-hologram](https://github.com/szl-holdings/khipu-hologram)
 - **Canonical source:** https://github.com/szl-holdings (org)
 
 <p><img src="assets/szl-card/mesh-receipts.svg" alt="Receipt families" width="720" /></p>
