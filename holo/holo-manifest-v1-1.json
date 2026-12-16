@@ -1,0 +1,21 @@
+{
+ "artifacts": [
+  ".gitattributes",
+  "Dockerfile",
+  "README.md",
+  "assets",
+  "assets/szl-card",
+  "assets/szl-card/mesh-receipts.svg",
+  "assets/szl-card/org-context.svg",
+  "default.conf",
+  "index.html",
+  "style.css"
+ ],
+ "generated_utc": "2026-11-26T23:34:43Z",
+ "head": "27b921cd2afa9f4ecf0d6faf6ca4a02d8b0ccc6a",
+ "kind": "space",
+ "renderer": "device stdlib fibonacci-axon v11",
+ "repo": "SZLHOLDINGS/khipu-hologram",
+ "schema": "szl-holo-card/v1.1-ds-sp",
+ "sig_namespace": "file"
+}
