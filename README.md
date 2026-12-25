@@ -4,6 +4,7 @@ emoji: 🪢
 colorFrom: yellow
 colorTo: indigo
 sdk: static
+app_file: index.html
 pinned: true
 license: apache-2.0
 short_description: Quipu-style 3D hologram of the estate receipt chain
